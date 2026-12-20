@@ -410,7 +410,7 @@ verbose でない場合、描画メソッドはすべて即座に return する�
 
 | ファイル | 対象 |
 | --- | --- |
-| `hashcore/hasher_test.go` | `CalcHash` の成功・失敗 |
+| `hashcore/hasher_test.go` | `CalcHash` の成功・失敗と、ファイルを閉じること |
 | `hashcore/attrname_test.go` | **拡張属性名とアルゴリズム名の固定**（`SPEC-XATTR-001`〜`006` / `SPEC-LIB-001`） |
 | `hashcore/helper_test.go` | ダミーファイル生成ヘルパ |
 | `internal/hasher/hasher_test.go` | `UpdateHash` の基本動作 |
