@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	mapset "github.com/deckarep/golang-set/v2"
+	mapset "github.com/deckarep/golang-set/v3"
 	"github.com/little-forest/hasher/hashcore"
 	"github.com/little-forest/hasher/internal/term"
 	"github.com/pkg/errors"
