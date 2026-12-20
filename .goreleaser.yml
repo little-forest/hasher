@@ -35,5 +35,20 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
+nfpms:
+  # RPM for RHEL family hosts (CentOS 7 and later). Contains the binary only.
+  - package_name: hasher
+    formats:
+      - rpm
+    bindir: /usr/local/bin
+    file_name_template: "{{ .ConventionalFileName }}"
+    vendor: little-forest
+    maintainer: little-forest
+    homepage: https://github.com/little-forest/hasher
+    description: Calculate file hashes and cache them in extended attributes.
+    license: Apache-2.0
+    rpm:
+      # rpm 4.11 on CentOS 7 cannot read zstd payloads.
+      compression: gzip
 release:
   prerelease: auto

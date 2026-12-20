@@ -42,6 +42,13 @@ hasher はファイルのハッシュ値を計算し、**その結果をファ�
 | `darwin` | `amd64`, `arm64` | `.tar.gz` |
 | `windows` | `amd64`, `arm64` | `.zip` |
 
+`linux` 向けには、これに加えて RHEL 系（CentOS 7 以降）向けの RPM を配布する。
+
+| 項目 | 内容 |
+| --- | --- |
+| ファイル名 | `hasher-{version}-1.{arch}.rpm`（`arch` は `x86_64` / `aarch64`） |
+| インストールされるもの | `/usr/local/bin/hasher` のみ。設定ファイル・サービス・ユーザー作成・スクリプトレットは無い |
+
 アーカイブ名は `hasher_{OS先頭大文字}_{arch}` 形式（`amd64` は `x86_64` に読み替え）。例: `hasher_Linux_x86_64.tar.gz`、`hasher_Darwin_arm64.tar.gz`、`hasher_Windows_x86_64.zip`。
 
 > ⚠️ **既知の不具合（B10）**: `README.md` のインストール手順が示す URL は `hasher_linux_x86_64.tar.gz`（OS 名が小文字）で、実際の生成物名と一致しないため 404 になる。

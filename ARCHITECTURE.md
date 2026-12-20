@@ -452,6 +452,7 @@ GoReleaser でクロスコンパイルする。対象と成果物名は `SPEC-OV
 - **CGO は無効**。依存する外部ライブラリがすべて純 Go であるため静的バイナリにできる。
 - バージョン情報（`SPEC-CLI-110` の 4 項目）は `-ldflags -X` で `cmd` パッケージの変数に埋め込む。`main.go` はこれに関与しない。モジュールルートがリポジトリルートなので、`-X` のパスは `github.com/little-forest/hasher/cmd.<変数>` になる。
 - 再現ビルドのためコミット日時をタイムスタンプに使う。
+- RPM は GoReleaser 組み込みの nFPM で作る。CentOS 7 の rpm 4.11 は zstd 圧縮のペイロードを読めないため、nFPM の既定値に頼らず `gzip` を明示している。
 
 タスクランナーは [go-task](https://taskfile.dev/)。`Taskfile.yml` が入口になる。
 
