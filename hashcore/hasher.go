@@ -103,6 +103,8 @@ func CalcHash(path string, hashAlg *HashAlg) (*Hash, error) {
 	if err != nil {
 		return nil, err
 	}
+	// nolint:errcheck
+	defer r.Close()
 
 	hash := hashAlg.Alg.New()
 	if _, err := io.CopyBuffer(hash, r, make([]byte, hashBufSize)); err != nil {
