@@ -10,6 +10,20 @@ curl -sLo - https://github.com/little-forest/hasher/releases/download/${HASHER_V
   | tar -C ${INSTALL_DIR} -zxv
 ```
 
+## RPM (CentOS 7 / RHEL family)
+
+The RPM installs a single file, `/usr/local/bin/hasher`. Download it from the
+[releases page](https://github.com/little-forest/hasher/releases)
+(`x86_64` or `aarch64`), then:
+
+```bash
+sudo yum install ./hasher-X.Y.Z-1.x86_64.rpm   # also used to upgrade
+sudo yum remove hasher                         # to uninstall
+```
+
+On CentOS 7, `sudo`'s default `secure_path` does not include `/usr/local/bin`,
+so run it as `sudo /usr/local/bin/hasher`.
+
 # Use as a library
 
 Hash calculation and the extended-attribute cache are published as a Go
