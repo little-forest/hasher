@@ -104,7 +104,7 @@ main
 | `spf13/cobra` | CLI フレームワーク | `cmd` |
 | `morikuni/aec` | ANSI エスケープシーケンスの生成（色・カーソル制御） | `cmd`, `internal/term` |
 | `pkg/errors` | エラーのラップ | `internal/*` |
-| `deckarep/golang-set/v2` | `dirdiff` のディレクトリ集合演算 | `internal/hasher` |
+| `deckarep/golang-set/v3` | `dirdiff` のディレクトリ集合演算 | `internal/hasher` |
 | `stretchr/testify` | テストのアサーション | テストのみ |
 
 `go list -deps ./hashcore` に `aec` / `golang-set` / `pkg/errors` / `internal/` が現れないことが、公開ライブラリの依存を 1 本に保てている証拠になる。
