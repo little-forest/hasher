@@ -102,7 +102,7 @@ func newCkeckDuplicationOption(cmd *cobra.Command, args []string) checkDuplicati
 	}
 
 	opt := checkDuplicationOption{
-		HashAlg:             hashcore.NewDefaultHashAlg(),
+		HashAlg:             hashAlg,
 		PrintSourcePathOnly: duplicatePrintSourcePathOnly,
 		PrintZero:           duplicatePrintZero,
 		ShowMode:            showMode,

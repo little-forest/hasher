@@ -44,7 +44,7 @@ func init() {
 }
 
 func runUpdateHash(cmd *cobra.Command, args []string) error {
-	alg := hashcore.NewDefaultHashAlg()
+	alg := hashAlg
 
 	if recursive {
 		// recursive update, directory only
