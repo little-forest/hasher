@@ -2,7 +2,7 @@
 title: duplicate が不正な TSV 行で panic する不具合（B5）を直し、列数の固定もやめる
 created: 2026-12-26
 updated: 2026-12-26
-status: 実装中
+status: 実装済み
 ---
 
 対象ブランチ: `fix/tsv-malformed-line`
