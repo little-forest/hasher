@@ -42,7 +42,7 @@ func init() {
 }
 
 func runShow(cmd *cobra.Command, args []string) error {
-	alg := hashcore.NewDefaultHashAlg()
+	alg := hashAlg
 
 	showHeader()
 
@@ -102,7 +102,7 @@ func getUnixTimeNano(f *os.File, attrName string) string {
 	return timeStr
 }
 
-func showAttributesRecursively(dirPath string, hashAlg *hashcore.HashAlg) error {
+func showAttributesRecursively(dirPath string, alg *hashcore.HashAlg) error {
 	err := filepath.WalkDir(dirPath, func(path string, info fs.DirEntry, err error) error {
 		if err != nil {
 			return errors.Wrap(err, "failed to filepath.Walk")
@@ -112,7 +112,7 @@ func showAttributesRecursively(dirPath string, hashAlg *hashcore.HashAlg) error 
 			return nil
 		}
 
-		showErr := showAttributes(path, hashcore.NewDefaultHashAlg())
+		showErr := showAttributes(path, alg)
 		if showErr != nil {
 			fmt.Fprintf(os.Stderr, "%s\n", showErr.Error())
 		}

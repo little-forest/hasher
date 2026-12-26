@@ -17,6 +17,7 @@ package cmd
 
 import (
 	"context"
+	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -31,9 +32,10 @@ var (
 
 // rootCmd represents the base command when called without any subcommands
 var rootCmd = &cobra.Command{
-	Use:   "hasher",
-	Short: "A file hash utility",
-	Long:  ``,
+	Use:               "hasher",
+	Short:             "A file hash utility",
+	Long:              ``,
+	PersistentPreRunE: validateAlgorithm,
 	// Uncomment the following line if your bare application
 	// has an action associated with it:
 	// Run: func(cmd *cobra.Command, args []string) { },
@@ -48,4 +50,6 @@ func Execute(ctx context.Context) error {
 func init() {
 	rootCmd.PersistentFlags().BoolVarP(&verbose, Flag_root_Verbose, "v", false, "verbose")
 	rootCmd.PersistentFlags().BoolVarP(&recursive, Flag_root_Recursive, "r", false, "recursive")
+	rootCmd.PersistentFlags().StringVarP(&algorithmName, Flag_root_Algorithm, "a", defaultAlgorithm,
+		"hash algorithm ("+strings.Join(algorithmChoices, ", ")+")")
 }

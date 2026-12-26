@@ -49,7 +49,7 @@ func init() {
 }
 
 func runListHash(cmd *cobra.Command, args []string) error {
-	alg := hashcore.NewDefaultHashAlg()
+	alg := hashAlg
 
 	return listHashAll(args, alg, listHashOut, listHashUpdateHash)
 }
@@ -83,6 +83,6 @@ func listHashAll(paths []string, alg *hashcore.HashAlg, outPath string, updateHa
 		notifier = NewStdioProgressNotifier()
 	}
 
-	err := hasher.ListHash2(paths, hashcore.NewDefaultHashAlg(), writer, notifier, showProgress, updateHash)
+	err := hasher.ListHash2(paths, alg, writer, notifier, showProgress, updateHash)
 	return err
 }

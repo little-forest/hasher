@@ -179,8 +179,7 @@ func NewDirDiff(dirPath string, alg *hashcore.HashAlg) (*DirDiff, error) {
 	return dirDiff, nil
 }
 
-func DirDiffRecursively(baseDir string, targetDir string) ([]*DirPair, error) {
-	alg := hashcore.NewDefaultHashAlg()
+func DirDiffRecursively(baseDir string, targetDir string, alg *hashcore.HashAlg) ([]*DirPair, error) {
 
 	// list directories
 	baseDir = normalizeDirPath(baseDir)

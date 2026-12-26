@@ -57,7 +57,7 @@ func runCalcHash(cmd *cobra.Command, args []string) error {
 			continue
 		}
 
-		hash, err := hashcore.CalcHash(v, hashcore.NewDefaultHashAlg())
+		hash, err := hashcore.CalcHash(v, hashAlg)
 		if err != nil {
 			term.ShowError(err)
 			continue

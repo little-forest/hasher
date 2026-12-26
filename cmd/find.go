@@ -65,7 +65,7 @@ func init() {
 }
 
 func runFind(cmd *cobra.Command, args []string) error {
-	alg := hashcore.NewDefaultHashAlg()
+	alg := hashAlg
 	if findNoHash {
 		w := &findNoHashWalker{Alg: alg}
 		return fsutil.WalkDirsWithWalker(args, w)

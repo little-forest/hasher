@@ -42,17 +42,15 @@ func UpdateHashStrictly(path string, alg *HashAlg, forceUpdate bool) (bool, *Has
 	size := fmt.Sprint(info.Size())
 	modTime := strconv.FormatInt(info.ModTime().UnixNano(), 10)
 
-	var changed bool
+	// If the recorded file size and modtime match the current ones, the
+	// contents are considered unchanged.
+	contentChanged := GetXattr(file, Xattr_size) != size ||
+		GetXattr(file, Xattr_modifiedTime) != modTime
+
 	curHash := GetXattr(file, alg.AttrName)
 	if curHash != "" {
 		// check if existing hash value is valid
-		// If the file size and modtime have not changed, it is considered correct.
-		if curSize := GetXattr(file, Xattr_size); size != curSize {
-			changed = true
-		} else if curMtime := GetXattr(file, Xattr_modifiedTime); modTime != curMtime {
-			changed = true
-		}
-		if !forceUpdate && !changed {
+		if !forceUpdate && !contentChanged {
 			// update only checked time
 			var updateErr error
 			if e := updateHashCheckedTime(file); e != nil {
@@ -70,6 +68,13 @@ func UpdateHashStrictly(path string, alg *HashAlg, forceUpdate bool) (bool, *Has
 	}
 
 	// update attributes
+	if contentChanged {
+		// size and mtime are shared by all algorithms. Updating them would make
+		// stale hash values of other algorithms look valid, so remove those first.
+		if err := removeOtherHashXattrs(file, alg.AttrName); err != nil {
+			return true, hash, NewUpdateError(err)
+		}
+	}
 	if err := SetXattr(file, alg.AttrName, hash.String()); err != nil {
 		return true, hash, NewUpdateError(err)
 	}
@@ -95,7 +100,7 @@ func updateHashCheckedTime(f *os.File) error {
 }
 
 func CalcHash(path string, hashAlg *HashAlg) (*Hash, error) {
-	if !hashAlg.Alg.Available() {
+	if !hashAlg.Available() {
 		return nil, fmt.Errorf("no implementation")
 	}
 
@@ -105,6 +110,18 @@ func CalcHash(path string, hashAlg *HashAlg) (*Hash, error) {
 	}
 	// nolint:errcheck
 	defer r.Close()
+
+	if hashAlg.fileHasher != nil {
+		info, err := r.Stat()
+		if err != nil {
+			return nil, err
+		}
+		value, err := hashAlg.fileHasher()(r, info.Size())
+		if err != nil {
+			return nil, err
+		}
+		return NewHash(path, hashAlg, value, info.ModTime().Unix()), nil
+	}
 
 	hash := hashAlg.Alg.New()
 	if _, err := io.CopyBuffer(hash, r, make([]byte, hashBufSize)); err != nil {

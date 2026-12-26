@@ -24,6 +24,21 @@ sudo yum remove hasher                         # to uninstall
 On CentOS 7, `sudo`'s default `secure_path` does not include `/usr/local/bin`,
 so run it as `sudo /usr/local/bin/hasher`.
 
+# Choosing the hash algorithm
+
+Every subcommand takes the global flag `--algorithm` / `-a`: `sha1` (the
+default), `sha256`, `sha512` or `imohash`.
+
+```bash
+hasher -a sha256 calc a.txt
+hasher -a imohash update -r ./videos
+```
+
+`imohash` reads only three 16KiB samples (beginning, middle and end) of files of
+128KiB or larger, so it is fast on large files but cannot tell apart files that
+differ only outside the samples. Do not use it to verify file contents. See
+`SPEC-FMT-004` in [SPECS.md](./SPECS.md).
+
 # Use as a library
 
 Hash calculation and the extended-attribute cache are published as a Go
@@ -38,14 +53,13 @@ go get github.com/little-forest/hasher
 package main
 
 import (
-	_ "crypto/sha1" // register the algorithm; without it CalcHash fails
 	"fmt"
 
 	"github.com/little-forest/hasher/hashcore"
 )
 
 func main() {
-	alg := hashcore.NewDefaultHashAlg() // sha1
+	alg := hashcore.NewDefaultHashAlg() // sha1, registered by hashcore itself
 
 	// Calculate without touching the file's attributes.
 	hash, err := hashcore.CalcHash("a.txt", alg)
@@ -62,6 +76,20 @@ func main() {
 	}
 	fmt.Println(changed, hash)
 }
+```
+
+Other algorithms are registered by blank imports: `_ "crypto/sha256"` /
+`_ "crypto/sha512"` for SHA-2, and the `hashcore/imohash` subpackage for
+imohash, which is the only one that pulls in `github.com/kalafut/imohash`:
+
+```go
+import (
+	"github.com/little-forest/hasher/hashcore"
+	_ "github.com/little-forest/hasher/hashcore/imohash"
+)
+
+alg := hashcore.NewHashAlgFromString("imohash") // nil without the import
+hash, err := hashcore.CalcHash("big.iso", alg)
 ```
 
 The attribute names (`user.hasher.*`) are identical to the ones the CLI uses,

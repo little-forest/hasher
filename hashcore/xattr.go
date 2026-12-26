@@ -39,13 +39,36 @@ func RemoveXattr(file *os.File, attrName string) error {
 }
 
 func ClearXattr(file *os.File) error {
+	return removeXattrsIf(file, func(attrName string) bool {
+		return strings.HasPrefix(attrName, Xattr_prefix)
+	})
+}
+
+// removeOtherHashXattrs removes the hash value attributes of every algorithm
+// except the one named keepAttrName. Every attribute starting with
+// "user.hasher." other than size, mtime and htime is a hash value attribute,
+// including those of algorithms unknown to this build.
+func removeOtherHashXattrs(file *os.File, keepAttrName string) error {
+	return removeXattrsIf(file, func(attrName string) bool {
+		if !strings.HasPrefix(attrName, Xattr_prefix+".") {
+			return false
+		}
+		switch attrName {
+		case keepAttrName, Xattr_size, Xattr_modifiedTime, Xattr_hashCheckedTime:
+			return false
+		}
+		return true
+	})
+}
+
+func removeXattrsIf(file *os.File, match func(attrName string) bool) error {
 	attrNames, err := xattr.FList(file)
 	if err != nil {
 		return err
 	}
 
 	for _, attrName := range attrNames {
-		if strings.HasPrefix(attrName, Xattr_prefix) {
+		if match(attrName) {
 			if err := RemoveXattr(file, attrName); err != nil {
 				return err
 			}

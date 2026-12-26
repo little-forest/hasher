@@ -57,8 +57,6 @@ func runCompare(cmd *cobra.Command, args []string) error {
 Return true if given two failes have same hash value.
 */
 func compare(path1 string, path2 string) (bool, error) {
-	hashAlg := hashcore.NewDefaultHashAlg()
-
 	_, hash1, err := hashcore.UpdateHashStrictly(path1, hashAlg, false)
 	if err != nil {
 		return false, err

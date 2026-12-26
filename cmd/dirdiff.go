@@ -74,7 +74,7 @@ func runDirDiff(cmd *cobra.Command, args []string) error {
 
 func dirDiff(basePath string, targetPath string, showOnlyDiff bool, verbose bool) error {
 	// diff
-	dirPairs, err := hasher.DirDiffRecursively(basePath, targetPath)
+	dirPairs, err := hasher.DirDiffRecursively(basePath, targetPath, hashAlg)
 	if err != nil {
 		term.ShowErrorMsg("dirdiff failed : %s", err.Error())
 		return errSilent

@@ -58,7 +58,7 @@ go test ./internal/hasher -run TestSpecificFunction
 go test -v ./...
 ```
 
-Tests live in `hashcore/`, `internal/hasher/` and `cmd/`; `internal/term/` and `internal/fsutil/` have none. Coverage is concentrated on the diff algorithm (`dirdiff_test.go` covers all `DiffStatus` values). See ARCHITECTURE.md section 12 for what is untested — notably the recursive tree diff, TSV parsing, the worker pool, and most of the CLI layer.
+Tests live in `hashcore/`, `hashcore/imohash/`, `internal/hasher/` and `cmd/`; `internal/term/` and `internal/fsutil/` have none. Coverage is concentrated on the diff algorithm (`dirdiff_test.go` covers all `DiffStatus` values). See ARCHITECTURE.md section 12 for what is untested — notably the recursive tree diff, TSV parsing, the worker pool, and most of the CLI layer.
 
 Test helpers live in `helper_test.go`. Note that `copyFile` deliberately restores the source's mtime, because diff comparison depends on it.
 
@@ -102,7 +102,6 @@ These are consequences of B2–B18 that will mislead you if you assume the code 
 - **`dirdiff` never compares files directly under the given roots** — only files inside subdirectories (B11).
 - **Directory walking is split across three implementations** with differing symlink and error handling (ARCHITECTURE.md section 10). Check which one a code path uses before changing walk behavior.
 - **Signals are wired but interruption is not.** `main.go` builds a signal context and hands it to `cmd.Execute`, but nothing below `cmd` accepts a context. A separate watcher in `main.go` kills the process on SIGINT/SIGTERM — without it `signal.NotifyContext` would disable the default disposition and Ctrl-C would do nothing at all (B15).
-- **SHA-1 is the only usable algorithm.** The algorithm abstraction supports sha256/sha512 by name, but no CLI flag selects them, and only `crypto/sha1` is registered via blank import in `main.go`.
 - **`Json()` is unreachable from the CLI** and does no escaping (B18) — but it *is* part of the public `hashcore` API, so fix it before tagging a stable release.
 - **TSV loading is not backward compatible** — column 4 must contain `:`; a bare hash is rejected (`internal/hasher/hashstore.go:117-120`).
 - **There is no TTY detection.** ANSI escapes are emitted even when piped or redirected, and `NO_COLOR` is unsupported (B16, `SPEC-LIMIT-003`).
