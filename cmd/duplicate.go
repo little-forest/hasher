@@ -156,7 +156,7 @@ func loadHashData(srcPaths []string, alg *hashcore.HashAlg) (*hasher.HashStore, 
 				return nil, err
 			}
 		} else {
-			err = store.LoadHashData(p)
+			err = store.LoadHashData(p, alg)
 			if err != nil {
 				return nil, err
 			}
@@ -172,7 +172,7 @@ func doCheckDuplication(src *hasher.HashStore, target *hasher.HashStore, opt che
 	}
 
 	for _, hash := range src.Values() {
-		sames := target.Get(hash.String())
+		sames := target.Get(hash)
 		hasSame := len(sames) > 0
 
 		// Src Target | no-opt missing-only existing-only

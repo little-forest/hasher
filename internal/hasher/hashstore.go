@@ -24,8 +24,21 @@ func NewHashStore() *HashStore {
 	return &HashStore{store: make(map[string][]*hashcore.Hash)}
 }
 
+// errUnknownAlgorithm and errAlgorithmMismatch make LoadHashData fail instead
+// of skipping the line: reading such a TSV would silently match nothing.
+var (
+	errUnknownAlgorithm  = errors.New("unknown algorithm")
+	errAlgorithmMismatch = errors.New("algorithm mismatch")
+)
+
+// hashKey returns the key of the store, "{algorithm}:{hex}", so that equal hex
+// values of different algorithms never match.
+func hashKey(hash *hashcore.Hash) string {
+	return hash.Alg.AlgName + ":" + hash.String()
+}
+
 func (s *HashStore) Put(hash *hashcore.Hash) {
-	key := hash.String()
+	key := hashKey(hash)
 
 	if s.store[key] == nil {
 		s.store[key] = []*hashcore.Hash{hash}
@@ -36,8 +49,9 @@ func (s *HashStore) Put(hash *hashcore.Hash) {
 	s.size++
 }
 
-func (s HashStore) Get(hashValue string) []*hashcore.Hash {
-	return s.store[hashValue]
+// Get returns the stored hashes having the same algorithm and value as hash.
+func (s HashStore) Get(hash *hashcore.Hash) []*hashcore.Hash {
+	return s.store[hashKey(hash)]
 }
 
 func (s HashStore) KeySet() []string {
@@ -72,7 +86,9 @@ func (s HashStore) Values() []*hashcore.Hash {
 	return values
 }
 
-func (s *HashStore) LoadHashData(path string) error {
+// LoadHashData loads a TSV hash list (SPEC-FMT-001). It fails if a line has an
+// unknown algorithm or an algorithm other than alg.
+func (s *HashStore) LoadHashData(path string, alg *hashcore.HashAlg) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
@@ -94,8 +110,10 @@ func (s *HashStore) LoadHashData(path string) error {
 			continue
 		}
 
-		hash, err := s.parseHashLine(line)
-		if err != nil {
+		hash, err := s.parseHashLine(line, alg)
+		if errors.Is(err, errUnknownAlgorithm) || errors.Is(err, errAlgorithmMismatch) {
+			return err
+		} else if err != nil {
 			fmt.Fprintf(os.Stderr, "%s\n", err.Error())
 		}
 
@@ -105,7 +123,7 @@ func (s *HashStore) LoadHashData(path string) error {
 	return nil
 }
 
-func (s HashStore) parseHashLine(line []string) (*hashcore.Hash, error) {
+func (s HashStore) parseHashLine(line []string, expectedAlg *hashcore.HashAlg) (*hashcore.Hash, error) {
 	if len(line) < 4 {
 		return nil, fmt.Errorf("invalid format : %v", line)
 	}
@@ -119,6 +137,12 @@ func (s HashStore) parseHashLine(line []string) (*hashcore.Hash, error) {
 		return nil, fmt.Errorf("invalid hash value format : %v", line)
 	}
 	alg := hashcore.NewHashAlgFromString(line[3][0:pos])
+	if alg == nil {
+		return nil, fmt.Errorf("%w : %v", errUnknownAlgorithm, line)
+	}
+	if alg.AlgName != expectedAlg.AlgName {
+		return nil, fmt.Errorf("%w : %v", errAlgorithmMismatch, line)
+	}
 	hashValue := line[3][pos+1:]
 
 	hash, err := hashcore.NewHashFromString(line[0], alg, hashValue, int64(modTime))
