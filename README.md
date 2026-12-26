@@ -2,6 +2,14 @@
 
 # Install
 
+## Homebrew
+
+```bash
+brew install --cask little-forest/tap/hasher
+```
+
+## Binary archive
+
 ```bash
 HASHER_VERSION=v0.1.2
 INSTALL_DIR=~/bin
