@@ -77,11 +77,14 @@ hasher [command] [flags] [args...]
 | --- | --- | --- | --- | --- |
 | `--verbose` | `-v` | bool | `false` | 詳細表示（`verbose`） |
 | `--recursive` | `-r` | bool | `false` | 再帰処理（`recursive`） |
+| `--algorithm` | `-a` | string | `sha1` | ハッシュアルゴリズム（`SPEC-FMT-004`） |
 | `--help` | `-h` | bool | `false` | ヘルプ表示 |
 
 **`-r` を実際に解釈するのは `update` / `clear` / `show` の 3 つだけ**である。`dirdiff` は常に再帰、`find` / `list-hash` / `duplicate` はフラグに関係なく常に再帰的にディレクトリを辿る。`calc` / `compare` / `version` は `-r` を無視する。
 
 `-v` を解釈するのは `update` / `clear` の 2 つ。`list-hash` は `-v` を参照せず独自の条件で詳細表示を決める（`SPEC-CLI-108`）。
+
+`-a` はハッシュを扱う全サブコマンド（`calc` / `update` / `compare` / `dirdiff` / `duplicate` / `find` / `list-hash` / `show`）が解釈する。`clear` と `version` は値を使わないが、不正な値なら他と同じくエラーになる（`SPEC-FMT-004`）。
 
 上記に加え、cobra が `help` と `completion`（シェル補完スクリプト生成）の 2 コマンドを自動で提供する。
 
@@ -301,6 +304,11 @@ source 側の各ファイルが target 側に存在するか（＝内容が重�
 
 色は使用しない。
 
+**TSV のアルゴリズム** — 渡した TSV の列 4 のアルゴリズムは、`-a`（`SPEC-FMT-004`）で選んだものと一致している必要がある。
+
+- 一致しない行があると、`Error: algorithm mismatch : {行}` で終了コード 1。
+- 未知のアルゴリズム名の行があると、`Error: unknown algorithm : {行}` で終了コード 1。
+
 **終了コード** — 重複の有無に関わらず 0。ハッシュデータの読み込みに失敗した場合のみ 1。
 
 **注意** — `-s` も `-t` も指定しない場合、フラグの排他チェックは通過してしまい、空パスに対する stat エラーで終了コード 1 になる。
@@ -412,7 +420,7 @@ Path	HashValue	Size	ModTime	CheckedTime
 | 列 | 内容 | 対応する拡張属性 |
 | --- | --- | --- |
 | `Path` | ファイルパス | — |
-| `HashValue` | ハッシュ値（16進） | `user.hasher.sha1` |
+| `HashValue` | ハッシュ値（16進） | `user.hasher.{選んだアルゴリズム}`（既定 `user.hasher.sha1`） |
 | `Size` | 記録時のファイルサイズ（10進バイト数） | `user.hasher.size` |
 | `ModTime` | 記録時の更新時刻を **RFC3339Nano** で整形 | `user.hasher.mtime` |
 | `CheckedTime` | 最終確認時刻を **RFC3339Nano** で整形 | `user.hasher.htime` |
@@ -479,6 +487,7 @@ hasher version dev unknown built from dev on unknown
 - `#` で始まる行はコメントとして無視される。
 - 引用符は緩く解釈されるため、`"` を含むパスでもそのまま読める。
 - 列が 4 個未満の行はエラーとして報告される。
+- 列 4 のアルゴリズムが、選んだアルゴリズムと違う行、または未知の名前の行はエラーとして報告される（`SPEC-CLI-105`）。
 
 ### `SPEC-FMT-002` — JSON 出力
 
@@ -497,17 +506,34 @@ hasher version dev unknown built from dev on unknown
 
 16進は**小文字**、区切り文字やプレフィックスは付かない。アルゴリズム名は `SPEC-FMT-004` の表記に従い、値との区切りは `:`。
 
+16進の桁数はアルゴリズムで決まる（`SPEC-FMT-004`）。
+
 ### `SPEC-FMT-004` — ハッシュアルゴリズム
 
-| アルゴリズム名 | 状態 |
-| --- | --- |
-| `sha1` | **既定。現在すべてのサブコマンドがこれを使う** |
-| `sha256` | 名前としては解釈されるが、CLI から選択する手段が無い |
-| `sha512` | 同上 |
+グローバルフラグ `--algorithm` / `-a`（`SPEC-CLI-001`）で選ぶ。
 
-**アルゴリズムを切り替える CLI フラグは存在しない。** `sha256` / `sha512` は TSV 読み込み時にアルゴリズム名として解釈されるのみで、計算に使う経路は無い。
+| アルゴリズム名 | 内容 | 16進の桁数 |
+| --- | --- | --- |
+| `sha1` | **既定**。SHA-1 | 40 |
+| `sha256` | SHA-256 | 64 |
+| `sha512` | SHA-512 | 128 |
+| `imohash` | 部分ハッシュ（下記） | 32 |
 
-アルゴリズム名の表記は、`SHA-1` からハイフンを除いて小文字化したもの（`sha1`）。TSV の列 4 と拡張属性名（`SPEC-XATTR-001`）の両方でこの表記を使う。
+それ以外の値を与えると、サブコマンドの処理より前に次の 1 行を標準エラーに出して終了コード 1 で終える。
+
+    Error: unknown algorithm "{値}" (choose from sha1, sha256, sha512, imohash)
+
+`command` を省略したとき（`SPEC-CLI-001`）と `--help` を付けたときは、値を検証せずにヘルプを表示する。
+
+アルゴリズム名の表記は、小文字でハイフンを含まない（`SHA-1` → `sha1`）。TSV の列 4 と拡張属性名（`SPEC-XATTR-001`）の両方でこの表記を使う。
+
+**`imohash`** — [imohash](https://github.com/kalafut/imohash) の既定パラメータで計算する。
+
+- 128KiB 未満のファイルは、内容全体から計算する。
+- 128KiB 以上のファイルは、先頭・中央・末尾の 16KiB ずつだけを読んで計算する。
+- ファイルサイズが値に含まれるため、サイズが違うファイルは必ず別の値になる。
+- パラメータを変える手段は無い。
+- 限界: 128KiB 以上のファイルで、3 つの標本の外側だけが違うファイルは同じ値になる。`compare` / `dirdiff` / `duplicate` はそれらを同一と判定する。内容の厳密な一致を確かめる用途には `sha1` 以上を使う。
 
 ---
 
@@ -522,7 +548,7 @@ hasher が付与する拡張属性は、他のツールから読み取れる**�
 | 属性名 | `user.hasher.{アルゴリズム名}`（例: `user.hasher.sha1`） |
 | 値 | ハッシュ値の16進小文字文字列。区切り・プレフィックスなし |
 
-**属性名がアルゴリズムごとに分かれる**ため、同一ファイルに複数アルゴリズムのハッシュを併存させられる。
+**属性名がアルゴリズムごとに分かれる**ため、同一ファイルに複数アルゴリズムのハッシュを併存させられる。ただし、ファイルの内容が変わった後にいずれかのアルゴリズムで再計算すると、他のアルゴリズムの属性は削除される（`SPEC-XATTR-005`）。
 
 ### `SPEC-XATTR-002` — ファイルサイズ
 
@@ -573,6 +599,14 @@ user.hasher.size: 6
 
 `user.hasher.size` と `user.hasher.mtime` は**アルゴリズムに依らず共有される**。
 
+**再計算して書き込むとき、他のアルゴリズムのハッシュ属性を削除することがある。**
+
+- 削除するのは、記録済みの `user.hasher.size` / `user.hasher.mtime` が現在の値と一致しないとき（未記録のときを含む）。
+- 一致しているとき（`--force-update` で内容を変えずに再計算したときなど）は削除しない。
+- 削除の対象は、`user.hasher.` で始まり、`size` / `mtime` / `htime` のどれでもない属性すべて。
+- 削除はハッシュ値の書き込みより前に行う。削除に失敗したら、それ以降の属性を書かない。
+- 共有の `size` / `mtime` を更新すると、他のアルゴリズムの古い値が有効と判定されてしまうため。
+
 ### `SPEC-XATTR-006` — 属性の削除範囲
 
 `clear`（`SPEC-CLI-107`）は、属性名が **`user.hasher` で始まるものすべて**を削除する。他のツールが付与した属性（`com.apple.provenance` など）には影響しない。
@@ -593,14 +627,14 @@ import "github.com/little-forest/hasher/hashcore"
 
 **必要な Go バージョン** — `go.mod` が宣言する `go 1.26` 以上。
 
-**外部依存** — `github.com/pkg/xattr` の 1 本のみ（推移的に `golang.org/x/sys`）。色付けや進捗表示のライブラリは利用側に持ち込まれない。
+**外部依存** — `github.com/pkg/xattr` の 1 本のみ（推移的に `golang.org/x/sys`）。色付けや進捗表示のライブラリは利用側に持ち込まれない。サブパッケージ `hashcore/imohash` は、これに加えて `github.com/kalafut/imohash` と `github.com/twmb/murmur3` に依存する。
 
 **公開範囲**
 
 | 種別 | 識別子 |
 | --- | --- |
 | ハッシュ値 | `Hash`（`Path` / `Alg` / `Value` / `ModTime`）、`NewHash`、`NewHashFromString`、`String()`、`Tsv()`、`Json()`、`HasSameHashValue()` |
-| アルゴリズム | `HashAlg`（`AlgName` / `AttrName` / `Alg`）、`NewDefaultHashAlg`、`NewHashAlg`、`NewHashAlgFromString` |
+| アルゴリズム | `HashAlg`（`AlgName` / `AttrName` / `Alg`）、`HashAlg.Available()`、`NewDefaultHashAlg`、`NewHashAlg`、`NewHashAlgFromString`、`FileHasher`、`RegisterFileHasher` |
 | ハッシュ計算 | `CalcHash`、`GetHash`、`UpdateHashStrictly` |
 | 拡張属性 | `GetXattr`、`SetXattr`、`RemoveXattr`、`ClearXattr`、`Xattr_prefix` / `Xattr_size` / `Xattr_modifiedTime` / `Xattr_hashCheckedTime` |
 | 失敗の区別 | `UpdateError`、`NewUpdateError` |
@@ -612,7 +646,14 @@ import "github.com/little-forest/hasher/hashcore"
 
 **画面出力を伴わない** — 公開範囲の関数は標準出力・標準エラーに何も書かない。属性の書き込みに失敗した場合は `UpdateError` を返すだけで、警告表示は行わない。
 
-**ハッシュアルゴリズムの登録は利用側の責任** — `crypto.Hash` の実装は Go の慣例どおりブランクインポートで登録する。`NewDefaultHashAlg()`（SHA-1）を使うなら利用側で `_ "crypto/sha1"` を import する必要があり、無いと `CalcHash` が `no implementation` を返す。
+**ハッシュアルゴリズムの登録** — `sha1` 以外の実装は、利用側がブランクインポートで登録する。
+
+- `sha1` は `hashcore` が登録済みで、利用側の import は要らない。
+- `sha256` / `sha512` は `_ "crypto/sha256"` / `_ "crypto/sha512"` を import する。無いと `CalcHash` が `no implementation` を返す。
+- `imohash` は `_ "github.com/little-forest/hasher/hashcore/imohash"` を import する。無いと `NewHashAlgFromString("imohash")` が `nil` を返す。
+- `imohash` を import したときだけ、`github.com/kalafut/imohash` と `github.com/twmb/murmur3` が依存に加わる。`hashcore` 本体の外部依存は `pkg/xattr` 1 本のまま。
+- `RegisterFileHasher` で、`crypto.Hash` で表せない実装を名前で登録できる。同じ名前を 2 回登録すると panic する。
+- `sha1` / `sha256` / `sha512` の名前で `RegisterFileHasher` を呼ぶと panic する。
 
 > ⚠️ **既知の不具合（B18）**: `Hash.Json()` は値をエスケープせずに埋め込むため、パスに `"` や `\` が含まれると壊れた JSON を返す。公開 API に載っている以上、安定版のタグを打つ前に対処が必要。
 

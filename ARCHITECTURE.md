@@ -17,6 +17,8 @@ main
  └─> cmd              … CLI 層。cobra によるコマンド定義、引数解釈、画面出力
       └─> internal/hasher  … ワーカープール、TSV 出力、HashStore、差分アルゴリズム
            ├─> hashcore         … ★公開ライブラリ。ハッシュ計算と xattr の読み書き
+           │    ^
+           │    └── hashcore/imohash … imohash を hashcore に登録する（cmd がブランクインポート）
            ├─> internal/term    … 色・マーク・診断メッセージ・カーソル制御
            └─> internal/fsutil  … ディレクトリ走査、ファイル数カウント
 ```
@@ -25,11 +27,12 @@ main
 | --- | --- | --- |
 | `cmd` | ユーザーとの接点。フラグを解釈し、下位層を呼び、結果を描画する | `hashcore`, `internal/*` |
 | `hashcore` | ハッシュ計算と拡張属性の読み書き。**画面に何も書かない**。外部アプリへ公開する（`SPEC-LIB-001`） | `pkg/xattr` のみ |
+| `hashcore/imohash` | `init` で imohash を `hashcore` に登録する。使う側がブランクインポートする | `hashcore`, `kalafut/imohash` |
 | `internal/hasher` | ハッシュを土台にした業務ロジック。画面出力の判断は持たず、進捗は抽象インタフェース経由で通知する | `hashcore`, `internal/term`, `internal/fsutil` |
 | `internal/term` | 端末への出力に関わる道具 | `morikuni/aec` |
 | `internal/fsutil` | ディレクトリ走査とファイル数カウント | `hashcore`, `internal/term` |
 
-`main.go` は極小で、`crypto/sha1` をブランクインポートして実装を登録し、`signal.NotifyContext` でシグナル context を張って `cmd.Execute(ctx)` を呼ぶ。`os.Exit` を呼ぶのはここだけ（課題 B15 も参照）。
+`main.go` は極小で、`signal.NotifyContext` でシグナル context を張って `cmd.Execute(ctx)` を呼ぶ。`crypto/sha1` のブランクインポートも残っているが、`hashcore` 自身が登録しているので重複である。選べるアルゴリズムの実装（`sha256` / `sha512` / `hashcore/imohash`）は `cmd/algorithm.go` がブランクインポートで登録する。`main.go` に置かないのは、`main` を通らずに `rootCmd` を動かす `cmd` のテストでも選べるようにするため。`os.Exit` を呼ぶのはここだけ（課題 B15 も参照）。
 
 **`hashcore` は `internal/*` を一切 import しない。** これは外部利用者から見た依存を `pkg/xattr` 1 本に保つための制約であり、逆向き（`internal/*` → `hashcore`）だけを許す。
 
@@ -49,6 +52,7 @@ main
 | --- | --- |
 | `root.go` | ルートコマンド定義、永続フラグ、`Execute(ctx) error` |
 | `errors.go` | `errSilent` センチネルと、`SilenceErrors` を付けたコマンドが自前でエラーを表示するための補助 |
+| `algorithm.go` | `--algorithm` の選択肢と、ルートの `PersistentPreRunE` で値を `HashAlg` に解決する処理。アルゴリズム実装の登録 |
 | `calc.go` `update.go` `compare.go` `dirdiff.go` `duplicate.go` `find.go` `clear.go` `list_hash.go` `show.go` `version.go` | 各サブコマンドの実装。1 コマンド 1 ファイル |
 | `hasher_progress_notifier.go` | ANSI カーソル制御による多段進捗表示 |
 | `stdio_progress_notifier.go` | 進捗を描画しない実装（エラー・警告のみ stderr へ） |
@@ -61,12 +65,14 @@ main
 | --- | --- |
 | `hasher.go` | 属性名の定数、キャッシュ判定、ハッシュ計算（`UpdateHashStrictly` / `CalcHash` / `GetHash`） |
 | `hash.go` | `Hash` 型と各種文字列表現（TSV / JSON / 16進） |
-| `hashalg.go` | `crypto.Hash` の薄いラッパ。アルゴリズム名と属性名の対応 |
+| `hashalg.go` | `crypto.Hash` の薄いラッパ。アルゴリズム名と属性名の対応、`RegisterFileHasher` による登録表 |
 | `xattr.go` | 拡張属性の読み書き・列挙・削除 |
 | `update_error.go` | 「計算は成功したが属性の保存に失敗した」を表すエラー型 |
 | `fileinfo.go` | ファイル種別判定と `OpenFile` |
 
 **なぜ `OpenFile` / `CheckFileType` がここにあるのか。** これらは走査ユーティリティの一部に見えるが、`hashcore` の関数が直接必要とする。`internal/fsutil` 側に置くと `hashcore` → `internal/fsutil` → `internal/term` → `morikuni/aec` と芋づるで引き込まれ、公開ライブラリの依存グラフに色ライブラリと stderr への書き込みが混入してしまう。依存 1 本を守るため、純粋なファイル種別判定だけを `hashcore` 側に置いている。
+
+サブパッケージ `hashcore/imohash` は `imohash.go` 1 ファイルで、`init` から `RegisterFileHasher` を呼ぶだけの薄い層である（理由は第 3 節 `HashAlg`）。
 
 **属性名は `hashcore` というパッケージ名に追随しない。** `Xattr_prefix = "user.hasher"` はパッケージ構成と無関係なリテラルであり、変えると既存のキャッシュが全て無効になる（`SPEC-XATTR-001`〜`006`）。`hashcore/attrname_test.go` がこれを機械的に固定している。
 
@@ -75,7 +81,7 @@ main
 | ファイル | 役割 |
 | --- | --- |
 | `hasher.go` | 警告表示を伴う `UpdateHash`、ワーカープール、ファイル列挙、TSV 出力 |
-| `hashstore.go` | ハッシュ値をキーにしたインメモリインデックス。TSV の読み込み |
+| `hashstore.go` | アルゴリズム名とハッシュ値をキーにしたインメモリインデックス。TSV の読み込み |
 | `dirdiff.go` | ディレクトリ単位の差分、ツリー全体の再帰比較 |
 | `filediff.go` | ファイル単位の差分と `DiffStatus` |
 | `dirpair.go` | 比較対象ディレクトリの対 |
@@ -101,13 +107,15 @@ main
 | ライブラリ | 用途 | 使うパッケージ |
 | --- | --- | --- |
 | `pkg/xattr` | 拡張属性の読み書き（ファイルディスクリプタ版 API を使用） | `hashcore` |
+| `kalafut/imohash` | 部分ハッシュ imohash の計算（`SPEC-FMT-004`） | `hashcore/imohash` |
+| `twmb/murmur3` | imohash が内部で使う MurmurHash3（推移的依存） | `hashcore/imohash` |
 | `spf13/cobra` | CLI フレームワーク | `cmd` |
 | `morikuni/aec` | ANSI エスケープシーケンスの生成（色・カーソル制御） | `cmd`, `internal/term` |
 | `pkg/errors` | エラーのラップ | `internal/*` |
 | `deckarep/golang-set/v3` | `dirdiff` のディレクトリ集合演算 | `internal/hasher` |
 | `stretchr/testify` | テストのアサーション | テストのみ |
 
-`go list -deps ./hashcore` に `aec` / `golang-set` / `pkg/errors` / `internal/` が現れないことが、公開ライブラリの依存を 1 本に保てている証拠になる。
+`go list -deps ./hashcore` に `aec` / `golang-set` / `pkg/errors` / `imohash` / `murmur3` / `internal/` が現れないことが、公開ライブラリの依存を 1 本に保てている証拠になる。
 
 ---
 
@@ -136,9 +144,17 @@ main
 
 アルゴリズム名は `crypto.Hash.String()` の結果からハイフンを除いて小文字化して得る（`SHA-1` → `sha1`）。名前の正規化を 1 箇所に閉じ込めるための処理。
 
+**`crypto.Hash` で表せない実装は、名前で登録する。** imohash はランダムアクセスで標本を読むため `hash.Hash`（ストリームへの `Write`）に乗らない。`HashAlg` は `Alg crypto.Hash` を公開フィールドとして残したまま、非公開の `fileHasher` を持ち、`CalcHash` はどちらかの経路で計算する。`Alg` をインタフェースに置き換えなかったのは、公開フィールドの型が変わると下流のビルドが壊れるため（`SPEC-LIB-001`）。`fileHasher` が構造体の先頭にあるのは `fieldalignment` の指摘に従ったためで、意味は無い。
+
+登録制にしたのは、imohash の実装を `hashcore/imohash` に分けて `hashcore` の依存を `pkg/xattr` 1 本に保つためである。`hashcore` は `hashcore/imohash` を知らず、`hashcore/imohash` の `init` が `RegisterFileHasher` を呼ぶ。`crypto/sha256` のブランクインポートと同じ構造で、利用側から見た手順も揃う。`NewHashAlgFromString` は `sha1` / `sha256` / `sha512` を先に `crypto.Hash` として解決し、それ以外を登録表から引く。この 3 つの名前を登録表に入れられないようにしているのは、同じ名前が 2 つの経路に分かれないようにするため。
+
+`FileHasher` は呼び出しごとに生成する。imohash のインスタンスは呼び出しのたびに内部状態を `Reset` するので、共有すると並行実行で壊れるため。
+
 ### `HashStore` — `internal/hasher/hashstore.go`
 
-**ハッシュ値の16進文字列をキー**、同じハッシュを持つ `Hash` のスライスを値とするマップ。重複検出（`SPEC-CLI-105`）のためのインデックスで、「同じ内容のファイルを引く」操作を O(1) にする。
+**`{アルゴリズム名}:{16進}`（TSV の列 4 と同じ表記）をキー**、同じハッシュを持つ `Hash` のスライスを値とするマップ。重複検出（`SPEC-CLI-105`）のためのインデックスで、「同じ内容のファイルを引く」操作を O(1) にする。
+
+キーにアルゴリズム名を含めるのは、16進がたまたま一致しても別アルゴリズム同士を一致させないため。TSV の読み込み（`LoadHashData`）でもアルゴリズムの不一致はエラーにしているが、ディレクトリと TSV を混ぜて読む経路もあるので、キーの側でも区別する。
 
 ### `DirDiff` / `FileDiff` / `DirPair` — `internal/hasher/dirdiff.go`, `filediff.go`, `dirpair.go`
 
@@ -179,7 +195,7 @@ main
                                 │  256KiB のバッファで読みながら計算
                                 ▼
                           [5] 属性を書き込む
-                                hash → htime → size → mtime の順
+                                (他のアルゴリズムの属性を削除) → hash → htime → size → mtime の順
               │
               ▼
         [6] 結果を results チャネルへ / 進捗を Notifier へ通知
@@ -188,6 +204,10 @@ main
 **[1] の事前カウントは全ファイルを 1 回余分に走査する。** 進捗の分母を出すためだけのコストであり、非 verbose 時は表示しないが**走査自体は実行される**。ファイル数が多いディレクトリでは無視できない待ち時間になる（課題 B13）。
 
 **[5] の書き込み順序には意味がある。** ハッシュ値を最初に書き、検証の根拠となる `size` / `mtime` を最後に書くことで、途中で失敗した場合に「ハッシュはあるが size/mtime が古い」状態になる。次回実行時はこれを「変更あり」と判定して再計算するため、**中途半端な状態が自動的に修復される**。逆順だと「size/mtime は新しいがハッシュが古い」という、検出できない不整合が生じうる。
+
+**他のアルゴリズムの属性は、ハッシュより前に削除する。** `size` / `mtime` は全アルゴリズムで共有されるため、新しい値を書いた後に古い sha1 が残っていると、それが有効と判定される（`SPEC-XATTR-005`）。削除を最初に置き、失敗したら以降を書かないことで、`size` / `mtime` が古いまま残り、次の実行では全アルゴリズムが再計算される。上の「中途半端な状態が自動的に修復される」性質がそのまま保たれる。
+
+削除の対象を登録済みのアルゴリズムの一覧ではなくプレフィックスで決めるのは、このビルドが知らない名前の属性（将来のアルゴリズム、利用側が登録した名前）を取り残さないため。第 5 節の `clear` と同じ考え方である。列挙と削除は `clear` と同じ補助関数（`hashcore/xattr.go` の `removeXattrsIf`）を使う。
 
 ---
 
@@ -406,19 +426,24 @@ verbose でない場合、描画メソッドはすべて即座に return する�
 
 ## 12. テストの現状
 
-テストは `hashcore` / `internal/hasher` / `cmd` の 3 パッケージにある。`internal/term` と `internal/fsutil` にはテストが無い。
+テストは `hashcore` / `hashcore/imohash` / `internal/hasher` / `cmd` の 4 パッケージにある。`internal/term` と `internal/fsutil` にはテストが無い。
 
 | ファイル | 対象 |
 | --- | --- |
 | `hashcore/hasher_test.go` | `CalcHash` の成功・失敗と、ファイルを閉じること |
 | `hashcore/attrname_test.go` | **拡張属性名とアルゴリズム名の固定**（`SPEC-XATTR-001`〜`006` / `SPEC-LIB-001`） |
 | `hashcore/helper_test.go` | ダミーファイル生成ヘルパ |
+| `hashcore/hashalg_test.go` | `RegisterFileHasher` の登録・二重登録の panic、`imohash` を import しないと `NewHashAlgFromString("imohash")` が `nil` になること |
+| `hashcore/update_test.go` | `UpdateHashStrictly` のキャッシュヒットと、他のアルゴリズムの属性の削除（内容が変わったときだけ消す、未知の名前も消す）。xattr 非対応なら skip |
+| `hashcore/imohash/imohash_test.go` | 属性名、`imohash.SumFile` との一致（閾値の前後）、標本の外側の変更で値が変わらないこと、sha1 と混ぜたときの削除 |
 | `internal/hasher/hasher_test.go` | `UpdateHash` の基本動作 |
 | `internal/hasher/filediff_test.go` | `FileDiff` の生成 |
 | `internal/hasher/dirdiff_test.go` | `DirDiff.Compare` の 6 シナリオ（全ステータスを網羅） |
 | `internal/hasher/helper_test.go` | テスト用のダミーファイル生成・更新時刻操作ヘルパ |
 | `cmd/update_test.go` | `update`（非再帰）が失敗時に error を返し、Usage を出さないこと（旧 B1 の回帰テスト） |
 | `cmd/version_test.go` | `version` の出力書式（`SPEC-CLI-110`） |
+| `cmd/algorithm_test.go` | `-a` の既定が sha1 であること、アルゴリズムごとの桁数、不正な値のエラー（`compare` / `dirdiff` を含む）、`-a imohash update` が書く属性 |
+| `internal/hasher/hashstore_test.go` | `LoadHashData` のアルゴリズム検証（一致・不一致・未知）と、キーにアルゴリズムが含まれること |
 
 **差分アルゴリズムの検証が最も厚い。** `dirdiff_test.go` は同一・追加・削除・リネーム・新旧の相違を組み合わせた 6 パターンを持ち、各シナリオの期待結果がコメント図で示されている。
 
@@ -426,16 +451,15 @@ verbose でない場合、描画メソッドはすべて即座に return する�
 
 `attrname_test.go` はパッケージ名の変更が属性名に漏れることを防ぐためだけに置かれている。`hashcore` が公開ライブラリになった以上、属性名は Go の識別子とは独立した外部契約であり、リファクタリングで一緒に動いてはならない。
 
-`cmd` のテストはグローバルな `rootCmd` を共有するため、`SetArgs` / `SetOut` / `SetErr` を `t.Cleanup` で必ず戻す。
+`cmd` のテストはグローバルな `rootCmd` を共有するため、`SetArgs` / `SetOut` / `SetErr` を `t.Cleanup` で必ず戻す。フラグの値も `Execute` をまたいで残るので、`-a` を渡したテストは既定値に戻す（`cmd/algorithm_test.go` の `runRoot`）。
 
 ### 検証されていない領域
 
 - ツリー全体の再帰比較（`DirDiffRecursively`）— 課題 B11 が見逃されていた理由
-- `HashStore` と TSV のパース — 課題 B5 が該当
+- TSV のパースのうち、アルゴリズム検証以外（列不足などの不正な行）— 課題 B5 が該当
 - ワーカープールとワーカー数調整 — 課題 B4 / B14 が該当
 - TSV / JSON の出力書式
-- 拡張属性の読み書きそのもの（属性「名」は固定してあるが、値の往復は未検証）
-- `compare` / `dirdiff` / `clear` / `show` / `find` / `list-hash` / `duplicate` の CLI 層 — 課題 B6 が該当
+- `compare` / `dirdiff` / `clear` / `show` / `find` / `list-hash` / `duplicate` の CLI 層（`-a` の検証を除く）— 課題 B6 が該当
 
 **課題 B4・B5・B11 がいずれも未テスト領域で起きている**点は、テストの手薄な箇所と不具合の分布が一致していることを示している。旧 B1 も同じ理由で見逃されていたため、修正と同時に `cmd/update_test.go` を追加した。
 

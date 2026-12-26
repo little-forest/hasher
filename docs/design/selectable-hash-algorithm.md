@@ -2,7 +2,7 @@
 title: ハッシュアルゴリズムを選べるようにし、imohash による部分ハッシュを加える
 created: 2026-12-26
 updated: 2026-12-26
-status: 実装中
+status: 実装済み
 ---
 
 対象ブランチ: `feat/selectable-hash-algorithm`
