@@ -50,5 +50,27 @@ nfpms:
     rpm:
       # rpm 4.11 on CentOS 7 cannot read zstd payloads.
       compression: gzip
+homebrew_casks:
+  # Published to little-forest/homebrew-tap. GITHUB_TOKEN cannot push to another
+  # repository, so a dedicated token is required.
+  - name: hasher
+    repository:
+      owner: little-forest
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    directory: Casks
+    homepage: https://github.com/little-forest/hasher
+    description: Calculate file hashes and cache them in extended attributes.
+    commit_author:
+      name: goreleaserbot
+      email: bot@goreleaser.com
+    hooks:
+      post:
+        # The binary is neither signed nor notarized, so drop the quarantine
+        # attribute to keep Gatekeeper from blocking it.
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/hasher"]
+          end
 release:
   prerelease: auto
