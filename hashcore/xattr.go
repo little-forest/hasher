@@ -30,12 +30,19 @@ func GetXattr(file *os.File, attrName string) string {
 	return string(v)
 }
 
+// xattrFSet and xattrFRemove are replaced in tests to observe attribute
+// writes or make them fail at a chosen step. Production code never changes them.
+var (
+	xattrFSet    = xattr.FSet
+	xattrFRemove = xattr.FRemove
+)
+
 func SetXattr(file *os.File, attrName string, value string) error {
-	return xattr.FSet(file, attrName, []byte(value))
+	return xattrFSet(file, attrName, []byte(value))
 }
 
 func RemoveXattr(file *os.File, attrName string) error {
-	return xattr.FRemove(file, attrName)
+	return xattrFRemove(file, attrName)
 }
 
 func ClearXattr(file *os.File) error {
