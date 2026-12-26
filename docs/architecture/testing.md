@@ -8,7 +8,7 @@
 | `hashcore/attrname_test.go` | **拡張属性名とアルゴリズム名の固定**（`SPEC-XATTR-001`〜`006` / `SPEC-LIB-001`） |
 | `hashcore/helper_test.go` | ダミーファイル生成ヘルパ |
 | `hashcore/hashalg_test.go` | `RegisterFileHasher` の登録・二重登録の panic、`imohash` を import しないと `NewHashAlgFromString("imohash")` が `nil` になること |
-| `hashcore/update_test.go` | `UpdateHashStrictly` のキャッシュヒットと、他のアルゴリズムの属性の削除（内容が変わったときだけ消す、未知の名前も消す）。xattr 非対応なら skip |
+| `hashcore/update_test.go` | `UpdateHashStrictly` のキャッシュヒット（保存値を返し htime だけを書く）、`forceUpdate` と size / mtime の不一致による再計算、他のアルゴリズムの属性の削除（内容が変わったときだけ消す、未知の名前も消す）、書き込み順、書き込み失敗時の `UpdateError`、途中で失敗した後の次回の再計算。xattr 非対応なら skip |
 | `hashcore/imohash/imohash_test.go` | 属性名、`imohash.SumFile` との一致（閾値の前後）、標本の外側の変更で値が変わらないこと、sha1 と混ぜたときの削除 |
 | `internal/hasher/hasher_test.go` | `UpdateHash` の基本動作 |
 | `internal/hasher/filediff_test.go` | `FileDiff` の生成 |
@@ -25,6 +25,8 @@
 ヘルパにはファイルのコピー後に**更新時刻を元ファイルに合わせる処理**があり、これが「同一」判定を成立させる前提になっている。差分判定が更新時刻に依存するため、テストの再現性にはこの操作が不可欠。
 
 `attrname_test.go` はパッケージ名の変更が属性名に漏れることを防ぐためだけに置かれている。`hashcore` が公開ライブラリになった以上、属性名は Go の識別子とは独立した外部契約であり、リファクタリングで一緒に動いてはならない。
+
+`hashcore/update_test.go` は、属性の書き込みを `stubXattrWrites` で差し替えて観察し、任意の段で失敗させる。差し替えの対象は `hashcore/xattr.go` の非公開変数 `xattrFSet` / `xattrFRemove` で、`SetXattr` / `RemoveXattr` はこれを経由する。読み取り専用のファイルでは最初の書き込みで失敗してしまい、第 4 節の「途中で失敗しても次回に再計算される」性質を段ごとに確かめられないため。パッケージ変数を書き換えるので、これらのテストは `t.Parallel()` を使わない。
 
 `cmd` のテストはグローバルな `rootCmd` を共有するため、`SetArgs` / `SetOut` / `SetErr` を `t.Cleanup` で必ず戻す。フラグの値も `Execute` をまたいで残るので、`-a` を渡したテストは既定値に戻す（`cmd/algorithm_test.go` の `runRoot`）。
 

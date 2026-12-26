@@ -2,7 +2,7 @@
 title: UpdateHashStrictly の未検証のケース（強制再計算・判定材料・htime・UpdateError・途中失敗）をテストで押さえる
 created: 2026-12-26
 updated: 2026-12-26
-status: 実装中
+status: 実装済み
 ---
 
 対象ブランチ: `test/update-hash-strictly-cases`
