@@ -16,7 +16,7 @@ Rules when working with them:
 - Reference spec items by **ID** (e.g. `SPEC-XATTR-005`), not by paraphrase. IDs are never reused after deletion, so they stay greppable.
 - **The same fact must not appear in both documents.** External behavior belongs to SPECS.md; how it is achieved belongs to ARCHITECTURE.md.
 - If a change alters externally visible behavior, SPECS.md must be updated in the same change.
-- `ARCHITECTURE.md` section 11 tracks known defects as **B2–B18** (B1 and B12 are fixed; the numbers are not reused). Several are load-bearing (see "Known pitfalls" below). When fixing one, remove its entry and update anything in SPECS.md marked "⚠️ 既知の不具合".
+- `ARCHITECTURE.md` section 11 tracks known defects as **B2–B18** (B1, B5 and B12 are fixed; the numbers are not reused). Several are load-bearing (see "Known pitfalls" below). When fixing one, remove its entry and update anything in SPECS.md marked "⚠️ 既知の不具合".
 
 Both documents are written in Japanese and describe the implementation **as it actually behaves**, not as it was intended to behave.
 
@@ -103,7 +103,7 @@ These are consequences of B2–B18 that will mislead you if you assume the code 
 - **Directory walking is split across three implementations** with differing symlink and error handling (ARCHITECTURE.md section 10). Check which one a code path uses before changing walk behavior.
 - **Signals are wired but interruption is not.** `main.go` builds a signal context and hands it to `cmd.Execute`, but nothing below `cmd` accepts a context. A separate watcher in `main.go` kills the process on SIGINT/SIGTERM — without it `signal.NotifyContext` would disable the default disposition and Ctrl-C would do nothing at all (B15).
 - **`Json()` is unreachable from the CLI** and does no escaping (B18) — but it *is* part of the public `hashcore` API, so fix it before tagging a stable release.
-- **TSV loading is not backward compatible** — column 4 must contain `:`; a bare hash is rejected (`internal/hasher/hashstore.go:117-120`).
+- **TSV loading is not backward compatible** — column 4 must contain `:`; a bare hash is rejected (`internal/hasher/hashstore.go:139-142`).
 - **There is no TTY detection.** ANSI escapes are emitted even when piped or redirected, and `NO_COLOR` is unsupported (B16, `SPEC-LIMIT-003`).
 
 When fixing any of these, add a regression test — most of them survived because the area has no test coverage.

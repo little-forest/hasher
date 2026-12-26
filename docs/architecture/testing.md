@@ -17,7 +17,8 @@
 | `cmd/update_test.go` | `update`（非再帰）が失敗時に error を返し、Usage を出さないこと（旧 B1 の回帰テスト） |
 | `cmd/version_test.go` | `version` の出力書式（`SPEC-CLI-110`） |
 | `cmd/algorithm_test.go` | `-a` の既定が sha1 であること、アルゴリズムごとの桁数、不正な値のエラー（`compare` / `dirdiff` を含む）、`-a imohash update` が書く属性 |
-| `internal/hasher/hashstore_test.go` | `LoadHashData` のアルゴリズム検証（一致・不一致・未知）と、キーにアルゴリズムが含まれること |
+| `internal/hasher/hashstore_test.go` | `LoadHashData` のアルゴリズム検証（一致・不一致・未知）、不正な行で位置付きのエラーになること（旧 B5 の回帰テスト）、1 行目の列数が後の行に要求されないこと、キーにアルゴリズムが含まれること |
+| `cmd/duplicate_test.go` | `duplicate` に不正な TSV を渡すと error を返すこと（旧 B5 の回帰テスト） |
 
 **差分アルゴリズムの検証が最も厚い。** `dirdiff_test.go` は同一・追加・削除・リネーム・新旧の相違を組み合わせた 6 パターンを持ち、各シナリオの期待結果がコメント図で示されている。
 
@@ -30,12 +31,11 @@
 ### 検証されていない領域
 
 - ツリー全体の再帰比較（`DirDiffRecursively`）— 課題 B11 が見逃されていた理由
-- TSV のパースのうち、アルゴリズム検証以外（列不足などの不正な行）— 課題 B5 が該当
 - ワーカープールとワーカー数調整 — 課題 B4 / B14 が該当
 - TSV / JSON の出力書式
-- `compare` / `dirdiff` / `clear` / `show` / `find` / `list-hash` / `duplicate` の CLI 層（`-a` の検証を除く）— 課題 B6 が該当
+- `compare` / `dirdiff` / `clear` / `show` / `find` / `list-hash` / `duplicate` の CLI 層（`-a` の検証と、`duplicate` の不正な TSV の 1 件を除く）— 課題 B6 が該当
 
-**課題 B4・B5・B11 がいずれも未テスト領域で起きている**点は、テストの手薄な箇所と不具合の分布が一致していることを示している。旧 B1 も同じ理由で見逃されていたため、修正と同時に `cmd/update_test.go` を追加した。
+**課題 B4・B11 がいずれも未テスト領域で起きている**点は、テストの手薄な箇所と不具合の分布が一致していることを示している。旧 B1 と旧 B5 も同じ理由で見逃されていたため、修正と同時にテスト（`cmd/update_test.go`、`internal/hasher/hashstore_test.go` と `cmd/duplicate_test.go`）を追加した。
 
 `internal/hasher/hasher_test.go` には拡張属性の保存を検証するコードがコメントアウトされて残っている。ファイルシステムが xattr に対応しない環境（RAM ディスクなど）でのテスト失敗を避けるための措置と思われる。
 

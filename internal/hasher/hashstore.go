@@ -24,8 +24,10 @@ func NewHashStore() *HashStore {
 	return &HashStore{store: make(map[string][]*hashcore.Hash)}
 }
 
-// errUnknownAlgorithm and errAlgorithmMismatch make LoadHashData fail instead
-// of skipping the line: reading such a TSV would silently match nothing.
+// Every malformed line makes LoadHashData fail. errUnknownAlgorithm and
+// errAlgorithmMismatch are distinguished from the other malformations so that
+// callers and tests can tell them apart with errors.Is: they are the cases
+// where reading the TSV would otherwise silently match nothing.
 var (
 	errUnknownAlgorithm  = errors.New("unknown algorithm")
 	errAlgorithmMismatch = errors.New("algorithm mismatch")
@@ -86,8 +88,8 @@ func (s HashStore) Values() []*hashcore.Hash {
 	return values
 }
 
-// LoadHashData loads a TSV hash list (SPEC-FMT-001). It fails if a line has an
-// unknown algorithm or an algorithm other than alg.
+// LoadHashData loads a TSV hash list (SPEC-FMT-001). It fails at the first
+// malformed line, with an error carrying the path and line number.
 func (s *HashStore) LoadHashData(path string, alg *hashcore.HashAlg) error {
 	f, err := os.Open(path)
 	if err != nil {
@@ -100,21 +102,23 @@ func (s *HashStore) LoadHashData(path string, alg *hashcore.HashAlg) error {
 	r.Comma = '\t'
 	r.Comment = '#'
 	r.LazyQuotes = true
+	// The default (0) requires every line to have the first line's column
+	// count; parseHashLine checks the count per line instead.
+	r.FieldsPerRecord = -1
 
 	for {
 		line, err := r.Read()
 		if err == io.EOF {
 			break
 		} else if err != nil {
-			fmt.Fprintf(os.Stderr, "%s : %s : %v\n", path, err.Error(), line)
-			continue
+			// csv.ParseError already carries the line number
+			return fmt.Errorf("%s: %w", path, err)
 		}
 
 		hash, err := s.parseHashLine(line, alg)
-		if errors.Is(err, errUnknownAlgorithm) || errors.Is(err, errAlgorithmMismatch) {
-			return err
-		} else if err != nil {
-			fmt.Fprintf(os.Stderr, "%s\n", err.Error())
+		if err != nil {
+			lineNo, _ := r.FieldPos(0)
+			return fmt.Errorf("%s:%d: %w", path, lineNo, err)
 		}
 
 		s.Put(hash)
@@ -147,7 +151,7 @@ func (s HashStore) parseHashLine(line []string, expectedAlg *hashcore.HashAlg) (
 
 	hash, err := hashcore.NewHashFromString(line[0], alg, hashValue, int64(modTime))
 	if err != nil {
-		return nil, fmt.Errorf("failed to patse tsv : %v", line)
+		return nil, fmt.Errorf("failed to parse tsv : %v", line)
 	}
 	return hash, nil
 }
