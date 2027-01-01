@@ -27,6 +27,9 @@ import "github.com/little-forest/hasher/hashcore"
 
 書き込む属性の名前・値・キャッシュ判定は CLI と完全に同一（`SPEC-XATTR-001`〜`006`）。ライブラリが書いた属性を `hasher` コマンドがそのまま読み、逆も成り立つ。
 
+- `GetHash` は、`user.hasher.{アルゴリズム}` が未設定なら `(nil, nil)` を返す。値が 16 進文字列として解釈できない場合は `(nil, error)` を返す（`encoding/hex` のエラーをラップする）。
+- `UpdateHashStrictly` は、保存されているハッシュ値が 16 進文字列として解釈できない場合はキャッシュが無いものとして再計算し、上書きする（`SPEC-XATTR-005`）。
+
 **公開範囲に含まれないもの** — `internal/` 配下（ワーカープール、`ListHash`、`HashStore`、ディレクトリ差分、色・マーク・進捗表示、ディレクトリ走査）は Go の `internal` 規則により外部からインポートできず、**互換性の対象外**。警告を stderr に出す `UpdateHash`（`UpdateHashStrictly` の非厳格版）もこちら側にあり、公開されない。
 
 **画面出力を伴わない** — 公開範囲の関数は標準出力・標準エラーに何も書かない。属性の書き込みに失敗した場合は `UpdateError` を返すだけで、警告表示は行わない。

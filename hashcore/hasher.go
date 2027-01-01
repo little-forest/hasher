@@ -51,13 +51,14 @@ func UpdateHashStrictly(path string, alg *HashAlg, forceUpdate bool) (bool, *Has
 	if curHash != "" {
 		// check if existing hash value is valid
 		if !forceUpdate && !contentChanged {
-			// update only checked time
-			var updateErr error
-			if e := updateHashCheckedTime(file); e != nil {
-				updateErr = NewUpdateError(e)
+			if hash, err := NewHashFromString(path, alg, curHash, info.ModTime().Unix()); err == nil {
+				// update only checked time
+				var updateErr error
+				if e := updateHashCheckedTime(file); e != nil {
+					updateErr = NewUpdateError(e)
+				}
+				return false, hash, updateErr
 			}
-			hash, _ := NewHashFromString(path, alg, curHash, info.ModTime().Unix())
-			return false, hash, updateErr
 		}
 	}
 
@@ -151,7 +152,10 @@ func GetHash(path string, alg *HashAlg) (*Hash, error) {
 
 	curHash := GetXattr(file, alg.AttrName)
 	if curHash != "" {
-		hash, _ := NewHashFromString(path, alg, curHash, info.ModTime().Unix())
+		hash, err := NewHashFromString(path, alg, curHash, info.ModTime().Unix())
+		if err != nil {
+			return nil, fmt.Errorf("invalid cached hash value for %s (%s): %w", path, alg.AttrName, err)
+		}
 		return hash, nil
 	} else {
 		return nil, nil

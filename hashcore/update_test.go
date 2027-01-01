@@ -2,6 +2,7 @@ package hashcore
 
 import (
 	_ "crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -391,4 +392,90 @@ func TestUpdateHashStrictly_recoversAfterPartialWrite(t *testing.T) {
 			assert.False(t, changed)
 		})
 	}
+}
+
+func TestUpdateHashStrictly_malformedCachedValueRecalculates(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		value string
+	}{
+		{name: "invalid hex", value: "zz"},
+		{name: "odd length", value: "abc"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path, alg := prepareCachedFile(t)
+			setXattr(t, path, alg.AttrName, tc.value)
+
+			changed, hash, err := UpdateHashStrictly(path, alg, false)
+			require.NoError(t, err)
+			assertRecalculated(t, path, alg, changed, hash)
+
+			changed, cached, err := UpdateHashStrictly(path, alg, false)
+			require.NoError(t, err)
+			assert.False(t, changed)
+			require.NotNil(t, cached)
+			assert.Equal(t, hash.String(), cached.String())
+		})
+	}
+}
+
+func TestUpdateHashStrictly_malformedCachedValueKeepsOtherAlgorithms(t *testing.T) {
+	path := makeXattrFile(t, "hello")
+	sha1 := NewDefaultHashAlg()
+	sha256 := NewHashAlgFromString("sha256")
+
+	_, _, err := UpdateHashStrictly(path, sha1, false)
+	require.NoError(t, err)
+	_, _, err = UpdateHashStrictly(path, sha256, false)
+	require.NoError(t, err)
+	sha256Value := getXattr(t, path, sha256.AttrName)
+	setXattr(t, path, sha1.AttrName, "zz")
+
+	changed, hash, err := UpdateHashStrictly(path, sha1, false)
+	require.NoError(t, err)
+	assertRecalculated(t, path, sha1, changed, hash)
+	assert.Equal(t, sha256Value, getXattr(t, path, sha256.AttrName))
+}
+
+func TestGetHash_malformedCachedValueReturnsError(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		value    string
+		checkErr func(t *testing.T, err error)
+	}{
+		{
+			name:  "invalid hex",
+			value: "zz",
+			checkErr: func(t *testing.T, err error) {
+				var invalidByte hex.InvalidByteError
+				assert.True(t, errors.As(err, &invalidByte), "err = %v", err)
+			},
+		},
+		{
+			name:  "odd length",
+			value: "abc",
+			checkErr: func(t *testing.T, err error) {
+				assert.ErrorIs(t, err, hex.ErrLength)
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path, alg := prepareCachedFile(t)
+			setXattr(t, path, alg.AttrName, tc.value)
+
+			hash, err := GetHash(path, alg)
+			assert.Nil(t, hash)
+			require.Error(t, err)
+			tc.checkErr(t, err)
+		})
+	}
+}
+
+func TestGetHash_missingCachedValueReturnsNil(t *testing.T) {
+	path := makeXattrFile(t, "hello")
+	alg := NewDefaultHashAlg()
+
+	hash, err := GetHash(path, alg)
+	require.NoError(t, err)
+	assert.Nil(t, hash)
 }
